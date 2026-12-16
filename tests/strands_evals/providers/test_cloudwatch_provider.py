@@ -333,6 +333,21 @@ class TestGetEvaluationData:
         assert "attributes.session.id" in query_string
         assert "sess-1" in query_string
 
+    def test_query_matches_session_id_exactly(self, provider, mock_logs_client):
+        """`like` is a substring match in Logs Insights: "sess-1" would also return "sess-10" spans."""
+        records = [
+            make_log_record(
+                session_id="sess-1",
+                input_messages=[make_user_message("Hi")],
+                output_messages=[make_assistant_text_message("Hello")],
+            )
+        ]
+        _setup_query_results(mock_logs_client, records)
+        provider.get_evaluation_data("sess-1")
+        query_string = mock_logs_client.start_query.call_args[1]["queryString"]
+        assert "filter attributes.session.id = 'sess-1'" in query_string
+        assert " like " not in query_string
+
     def test_multiple_traces(self, provider, mock_logs_client):
         records = [
             make_log_record(
@@ -513,6 +528,9 @@ class TestSpanHierarchy:
             second_call = mock_logs_client.start_query.call_args_list[1][1]
             assert second_call["logGroupName"] == "aws/spans"
             assert "spanId, parentSpanId" in second_call["queryString"]
+            # Exact match, so another session whose ID contains this one adds no parent links
+            assert "filter attributes.session.id = 'sess-1'" in second_call["queryString"]
+            assert " like " not in second_call["queryString"]
 
     def test_hierarchy_failure_still_works(self, mock_logs_client):
         """If aws/spans query fails, events still produce a valid session."""
