@@ -131,9 +131,9 @@ class CloudWatchProvider(TraceProvider):
         2. **aws/spans** — lightweight hierarchy lookup (``spanId → parentSpanId``)
            to enrich the events with proper parent-child relationships.
         """
-        query = (
-            f"fields @message | filter attributes.session.id like '{session_id}' | sort @timestamp asc | limit 10000"
-        )
+        # Match the session ID exactly: `like` matches substrings, so "sess-1" would also
+        # return the spans of "sess-10", "sess-11", ... and mix them into this session.
+        query = f"fields @message | filter attributes.session.id = '{session_id}' | sort @timestamp asc | limit 10000"
 
         try:
             raw_records = self._run_logs_insights_query(query)
@@ -172,7 +172,7 @@ class CloudWatchProvider(TraceProvider):
 
     def _fetch_span_hierarchy(self, session_id: str) -> dict[str, str]:
         """Fetch spanId→parentSpanId map from aws/spans. Returns empty dict on failure."""
-        query = f"fields spanId, parentSpanId | filter attributes.session.id like '{session_id}' | limit 10000"
+        query = f"fields spanId, parentSpanId | filter attributes.session.id = '{session_id}' | limit 10000"
         end = self._end_time or datetime.now(tz=timezone.utc)
         try:
             response = self._client.start_query(
